@@ -1,0 +1,51 @@
+name: Build Unsigned IPA with AUv3
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build Unsigned App and Embedded AUv3
+        run: |
+          xcodebuild \
+            -project PitchEditor.xcodeproj \
+            -scheme PitchEditorApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Verify Embedded AUv3 Extension
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/PitchEditorApp.app"
+          if [ ! -d "$APP_PATH/PlugIns/PitchEditorAU.appex" ]; then
+            echo "ERROR: PitchEditorAU.appex was not embedded inside PitchEditorApp.app/PlugIns!"
+            exit 1
+          fi
+          echo "Verified PitchEditorAU.appex is properly embedded."
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/PitchEditorApp.app Payload/
+          zip -r PitchEditorApp.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PitchEditorApp-IPA
+          path: PitchEditorApp.ipa
